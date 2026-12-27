@@ -4,15 +4,18 @@
 from typing import Any
 from unittest.mock import Mock, patch
 
+import pytest
 from graphrag.tokenizer.get_tokenizer import get_tokenizer
 from graphrag_chunking.bootstrap_nltk import bootstrap
 from graphrag_chunking.chunk_strategy_type import ChunkerType
 from graphrag_chunking.chunker_factory import create_chunker
 from graphrag_chunking.chunking_config import ChunkingConfig
 from graphrag_chunking.token_chunker import (
+    TokenChunker,
     split_text_on_tokens,
 )
 from graphrag_llm.tokenizer import Tokenizer
+from pydantic import ValidationError
 
 
 class MockTokenizer(Tokenizer):
@@ -188,3 +191,63 @@ def test_split_text_on_tokens_no_overlap():
     )
 
     assert result == expected_splits
+
+
+@pytest.mark.parametrize(
+    ("size", "overlap"),
+    [
+        (0, 0),
+        (-5, 0),
+        (10, -1),
+        (10, 10),
+        (10, 15),
+    ],
+)
+def test_chunking_config_rejects_invalid_size_and_overlap(size: int, overlap: int):
+    with pytest.raises(ValidationError):
+        ChunkingConfig(size=size, overlap=overlap)
+
+
+@pytest.mark.parametrize(
+    ("size", "overlap"),
+    [
+        (0, 0),
+        (-5, 0),
+        (10, -1),
+        (10, 10),
+        (10, 15),
+    ],
+)
+def test_token_chunker_rejects_invalid_size_and_overlap(size: int, overlap: int):
+    tokenizer = MockTokenizer()
+    with pytest.raises(ValueError, match="Chunk"):
+        TokenChunker(
+            size=size,
+            overlap=overlap,
+            encode=tokenizer.encode,
+            decode=tokenizer.decode,
+        )
+
+
+@pytest.mark.parametrize(
+    ("chunk_size", "chunk_overlap"),
+    [
+        (0, 0),
+        (-5, 0),
+        (10, -1),
+        (10, 10),
+        (10, 15),
+    ],
+)
+def test_split_text_on_tokens_rejects_invalid_size_and_overlap(
+    chunk_size: int, chunk_overlap: int
+):
+    tokenizer = MockTokenizer()
+    with pytest.raises(ValueError, match="Chunk"):
+        split_text_on_tokens(
+            text="hello world",
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            encode=tokenizer.encode,
+            decode=tokenizer.decode,
+        )

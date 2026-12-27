@@ -11,6 +11,22 @@ from graphrag_chunking.create_chunk_results import create_chunk_results
 from graphrag_chunking.text_chunk import TextChunk
 
 
+def _validate_chunk_params(chunk_size: int, chunk_overlap: int) -> None:
+    """Validate chunk size and overlap parameters."""
+    if chunk_size <= 0:
+        msg = f"Chunk size must be greater than 0, got {chunk_size}."
+        raise ValueError(msg)
+    if chunk_overlap < 0:
+        msg = f"Chunk overlap must be non-negative, got {chunk_overlap}."
+        raise ValueError(msg)
+    if chunk_overlap >= chunk_size:
+        msg = (
+            f"Chunk overlap ({chunk_overlap}) must be strictly less than "
+            f"chunk size ({chunk_size})."
+        )
+        raise ValueError(msg)
+
+
 class TokenChunker(Chunker):
     """A chunker that splits text into token-based chunks."""
 
@@ -23,6 +39,7 @@ class TokenChunker(Chunker):
         **kwargs: Any,
     ) -> None:
         """Create a token chunker instance."""
+        _validate_chunk_params(size, overlap)
         self._size = size
         self._overlap = overlap
         self._encode = encode
@@ -50,6 +67,7 @@ def split_text_on_tokens(
     decode: Callable[[list[int]], str],
 ) -> list[str]:
     """Split a single text and return chunks using the tokenizer."""
+    _validate_chunk_params(chunk_size, chunk_overlap)
     result = []
     input_tokens = encode(text)
 
