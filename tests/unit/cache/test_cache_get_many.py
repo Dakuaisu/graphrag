@@ -105,3 +105,56 @@ async def test_default_get_many_supports_custom_cache_implementations():
         "first": 1,
         "second": 2,
     }
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "[1, 2, 3]",
+        '"str"',
+        "123",
+        "true",
+        "null",
+        '{"debug": true}',
+    ],
+)
+@pytest.mark.asyncio
+async def test_json_cache_removes_invalid_payloads_on_get(payload):
+    storage = MemoryStorage()
+    cache = JsonCache(storage=storage)
+    await storage.set("invalid", payload)
+
+    assert await cache.get("invalid") is None
+    assert not await cache.has("invalid")
+
+
+@pytest.mark.asyncio
+async def test_json_cache_removes_invalid_payloads_on_get_many():
+    storage = MemoryStorage()
+    cache = JsonCache(storage=storage)
+    await cache.set("valid", {"value": 1})
+    await storage.set("list-payload", "[1, 2, 3]")
+    await storage.set("str-payload", '"str"')
+    await storage.set("int-payload", "123")
+    await storage.set("missing-result", '{"debug": true}')
+
+    result = await cache.get_many(
+        ["valid", "list-payload", "str-payload", "int-payload", "missing-result"]
+    )
+
+    assert result == {"valid": {"value": 1}}
+    assert await cache.has("valid")
+    assert not await cache.has("list-payload")
+    assert not await cache.has("str-payload")
+    assert not await cache.has("int-payload")
+    assert not await cache.has("missing-result")
+
+
+@pytest.mark.asyncio
+async def test_json_cache_preserves_valid_envelope_with_none_result():
+    storage = MemoryStorage()
+    cache = JsonCache(storage=storage)
+    await storage.set("null-result", '{"result": null}')
+
+    assert await cache.get("null-result") is None
+    assert await cache.has("null-result")
