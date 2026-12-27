@@ -13,7 +13,7 @@ from graphrag_llm.config import AuthMethod, MetricsConfig, ModelConfig
 from graphrag_llm.embedding import create_embedding
 from graphrag_llm.types import LLMCompletionResponse
 from litellm.types.utils import Delta, ModelResponseStream, StreamingChoices, Usage
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 
 @pytest.mark.parametrize("request_type", ["chat", "embedding"])
@@ -335,3 +335,139 @@ async def test_embedding_response_invalid_model_still_rejected(
     else:
         with pytest.raises(ValidationError, match="model"):
             model.embedding(input=["hello"])
+
+
+class _StructuredOutput(BaseModel):
+    answer: str
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_response_format_json_object_forwarded(
+    monkeypatch: pytest.MonkeyPatch, is_async: bool
+) -> None:
+    response = litellm.ModelResponse(
+        model="gpt-4o",
+        choices=[{"message": {"role": "assistant", "content": '{"answer": "ok"}'}}],
+    )
+    request = (
+        AsyncMock(return_value=response) if is_async else Mock(return_value=response)
+    )
+    monkeypatch.setattr(litellm, "acompletion" if is_async else "completion", request)
+    model = create_completion(
+        ModelConfig(
+            model_provider="openai",
+            model="gpt-4o",
+            api_key="test-key",
+            metrics=None,
+        )
+    )
+    if is_async:
+        result = await model.completion_async(
+            messages="hello", response_format_json_object=True
+        )
+    else:
+        result = model.completion(messages="hello", response_format_json_object=True)
+    assert isinstance(result, LLMCompletionResponse)
+    assert result.content == '{"answer": "ok"}'
+    args = request.call_args.kwargs
+    assert args["response_format"] == {"type": "json_object"}
+    assert "response_format_json_object" not in args
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_response_format_json_object_false_not_set(
+    monkeypatch: pytest.MonkeyPatch, is_async: bool
+) -> None:
+    response = litellm.ModelResponse(
+        model="gpt-4o",
+        choices=[{"message": {"role": "assistant", "content": "hello"}}],
+    )
+    request = (
+        AsyncMock(return_value=response) if is_async else Mock(return_value=response)
+    )
+    monkeypatch.setattr(litellm, "acompletion" if is_async else "completion", request)
+    model = create_completion(
+        ModelConfig(
+            model_provider="openai",
+            model="gpt-4o",
+            api_key="test-key",
+            metrics=None,
+        )
+    )
+    if is_async:
+        await model.completion_async(
+            messages="hello", response_format_json_object=False
+        )
+    else:
+        model.completion(messages="hello", response_format_json_object=False)
+    args = request.call_args.kwargs
+    assert "response_format" not in args
+    assert "response_format_json_object" not in args
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_explicit_response_format_takes_precedence_over_json_object(
+    monkeypatch: pytest.MonkeyPatch, is_async: bool
+) -> None:
+    response = litellm.ModelResponse(
+        model="gpt-4o",
+        choices=[{"message": {"role": "assistant", "content": '{"answer": "ok"}'}}],
+    )
+    request = (
+        AsyncMock(return_value=response) if is_async else Mock(return_value=response)
+    )
+    monkeypatch.setattr(litellm, "acompletion" if is_async else "completion", request)
+    model = create_completion(
+        ModelConfig(
+            model_provider="openai",
+            model="gpt-4o",
+            api_key="test-key",
+            metrics=None,
+        )
+    )
+    if is_async:
+        result = await model.completion_async(
+            messages="hello",
+            response_format=_StructuredOutput,
+            response_format_json_object=True,
+        )
+    else:
+        result = model.completion(
+            messages="hello",
+            response_format=_StructuredOutput,
+            response_format_json_object=True,
+        )
+    assert isinstance(result, LLMCompletionResponse)
+    assert result.formatted_response == _StructuredOutput(answer="ok")
+    assert request.call_args.kwargs["response_format"] is _StructuredOutput
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_call_args_response_format_preserved(
+    monkeypatch: pytest.MonkeyPatch, is_async: bool
+) -> None:
+    custom_format = {"type": "json_schema", "json_schema": {"name": "custom"}}
+    response = litellm.ModelResponse(
+        model="gpt-4o",
+        choices=[{"message": {"role": "assistant", "content": '{"answer": "ok"}'}}],
+    )
+    request = (
+        AsyncMock(return_value=response) if is_async else Mock(return_value=response)
+    )
+    monkeypatch.setattr(litellm, "acompletion" if is_async else "completion", request)
+    model = create_completion(
+        ModelConfig(
+            model_provider="openai",
+            model="gpt-4o",
+            api_key="test-key",
+            metrics=None,
+            call_args={"response_format": custom_format},
+        )
+    )
+    if is_async:
+        await model.completion_async(
+            messages="hello", response_format_json_object=True
+        )
+    else:
+        model.completion(messages="hello", response_format_json_object=True)
+    assert request.call_args.kwargs["response_format"] == custom_format

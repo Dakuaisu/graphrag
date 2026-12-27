@@ -258,13 +258,15 @@ def _create_base_completions(
         kwargs.pop("metrics", None)
         mock_response: str | None = kwargs.pop("mock_response", None)
         json_object: bool | None = kwargs.pop("response_format_json_object", None)
+        if kwargs.get("response_format") is None:
+            kwargs.pop("response_format", None)
         new_args: dict[str, Any] = {**base_args, **kwargs}
         model_config.validate_provider_auth_args(new_args)
 
         if model_config.mock_responses and mock_response is not None:
             new_args["mock_response"] = mock_response
 
-        if json_object and "response_format" not in new_args:
+        if json_object and new_args.get("response_format") is None:
             new_args["response_format"] = {"type": "json_object"}
 
         response = cast(
@@ -286,13 +288,15 @@ def _create_base_completions(
         kwargs.pop("metrics", None)
         mock_response: str | None = kwargs.pop("mock_response", None)
         json_object: bool | None = kwargs.pop("response_format_json_object", None)
+        if kwargs.get("response_format") is None:
+            kwargs.pop("response_format", None)
         new_args: dict[str, Any] = {**base_args, **kwargs}
         model_config.validate_provider_auth_args(new_args)
 
         if model_config.mock_responses and mock_response is not None:
             new_args["mock_response"] = mock_response
 
-        if json_object and "response_format" not in new_args:
+        if json_object and new_args.get("response_format") is None:
             new_args["response_format"] = {"type": "json_object"}
 
         response = await litellm.acompletion(
